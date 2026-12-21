@@ -7,14 +7,16 @@
 #   0. if it was set up before: stops the watchdog and tailscaled, logs the node out, removes the old
 #      files and hooks, and reinstalls Tailscale, so re-running this is always a clean re-install
 #      (an existing saved secret is kept in memory so it can be reused)
-#   1. asks for the Tailscale OAuth client secret and saves it to ~/.tailscale/oauth-secret (chmod 600);
-#      press Enter to keep the previously saved secret
+#   1. uses TAILSCALE_OAUTH_SECRET when it is set and non-empty (no /dev/tty prompt); otherwise asks
+#      for the Tailscale OAuth client secret. Either way it saves the secret to
+#      ~/.tailscale/oauth-secret (chmod 600). Press Enter at the prompt to keep the previously saved secret
 #   2. writes ~/.tailscale/config and the auto-launch script ~/.tailscale/autostart.sh
 #   3. hooks autostart.sh into ~/.profile and ~/.bashrc so it runs when a shell starts
 #   4. runs autostart.sh once, which downloads and runs grok-tailscale.sh from the repo
 #
 # Optional environment at setup time:
-#   TS_OAUTH_SECRET   skip the prompt
+#   TAILSCALE_OAUTH_SECRET   skip the prompt (non-interactive; must start with tskey-client-)
+#   TS_OAUTH_SECRET          skip the prompt
 #   RUNNER_URL        where autostart.sh loads grok-tailscale.sh from
 #                     (pin a revision: https://raw.githubusercontent.com/ken555/grok-tailscale/<commit-sha>/grok-tailscale.sh)
 #   EXIT_NODE, BACKUP_NODES, TAG, PORT, INTERVAL   passed to grok-tailscale.sh on every launch
@@ -57,22 +59,35 @@ fi
 export TS_REINSTALL=1                                             # runner reinstalls the Tailscale package this time
 
 # 1. secret --------------------------------------------------------------------
-secret="${TS_OAUTH_SECRET:-}"
-if [ -z "$secret" ]; then
-  if [ -n "$SAVED_SECRET" ]; then
-    read -rsp "Tailscale OAuth client secret (tskey-client-...), or press Enter to keep the saved one: " secret </dev/tty
-    echo
-    if [ -z "$secret" ]; then secret="$SAVED_SECRET"; echo "== Keeping the saved secret"; fi
-  else
-    read -rsp "Tailscale OAuth client secret (tskey-client-...): " secret </dev/tty
-    echo
+# Prefer TAILSCALE_OAUTH_SECRET when set so a Grok Bot (or any non-interactive caller)
+# can install without opening /dev/tty. Never echo or log the secret value.
+if [ -n "${TAILSCALE_OAUTH_SECRET:-}" ]; then
+  secret="$TAILSCALE_OAUTH_SECRET"
+  unset SAVED_SECRET
+  secret="$(printf '%s' "$secret" | tr -d '[:space:]')"
+  case "$secret" in
+    tskey-client-*) ;;
+    *) echo "ERROR: TAILSCALE_OAUTH_SECRET must start with tskey-client-" >&2; exit 1 ;;
+  esac
+else
+  secret="${TS_OAUTH_SECRET:-}"
+  if [ -z "$secret" ]; then
+    if [ -n "$SAVED_SECRET" ]; then
+      read -rsp "Tailscale OAuth client secret (tskey-client-...), or press Enter to keep the saved one: " secret </dev/tty
+      echo
+      if [ -z "$secret" ]; then secret="$SAVED_SECRET"; echo "== Keeping the saved secret"; fi
+    else
+      read -rsp "Tailscale OAuth client secret (tskey-client-...): " secret </dev/tty
+      echo
+    fi
   fi
+  unset SAVED_SECRET
+  secret="$(printf '%s' "$secret" | tr -d '[:space:]')"
+  case "$secret" in tskey-client-*) ;; *) echo "ERROR: not a tskey-client- secret" >&2; exit 1 ;; esac
 fi
-unset SAVED_SECRET
-secret="$(printf '%s' "$secret" | tr -d '[:space:]')"
-case "$secret" in tskey-client-*) ;; *) echo "ERROR: not a tskey-client- secret" >&2; exit 1 ;; esac
 (umask 077; printf '%s' "$secret" >"$TS_HOME/oauth-secret")
-unset secret TS_OAUTH_SECRET
+chmod 600 "$TS_HOME/oauth-secret"
+unset secret TS_OAUTH_SECRET TAILSCALE_OAUTH_SECRET
 echo "== Secret saved to $TS_HOME/oauth-secret (mode 600)"
 
 # 2. config + auto-launch script ------------------------------------------------

@@ -11,6 +11,16 @@ curl -fsSL https://raw.githubusercontent.com/ken555/grok-tailscale/main/setup.sh
 It asks once for the Tailscale OAuth client secret (`tskey-client-...`), saves it to `~/.tailscale/oauth-secret` (mode 600), installs `~/.tailscale/autostart.sh`, adds shell and cron hooks, and connects right away.
 Re-running the line is a clean re-install; press Enter at the prompt to keep the previously saved secret.
 
+### Non-interactive setup
+
+Set `TAILSCALE_OAUTH_SECRET` to skip the `/dev/tty` prompt. The installer uses that value, checks that it starts with `tskey-client-`, and saves it to `~/.tailscale/oauth-secret` (mode 600). The secret is never printed.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ken555/grok-tailscale/main/setup.sh | TAILSCALE_OAUTH_SECRET=tskey-client-... bash
+```
+
+A Grok Bot assistant can inject the same variable from a masked secret card, then run the setup line with no prompt.
+
 > The repository must be **public** for this line to work without a GitHub token. While it is private, `raw.githubusercontent.com` returns 404 to anonymous `curl`.
 
 ## Files
@@ -28,6 +38,7 @@ Re-running the line is a clean re-install; press Enter at the prompt to keep the
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `TAILSCALE_OAUTH_SECRET` | (prompt) | Skip the secret prompt; must start with `tskey-client-` |
 | `TS_OAUTH_SECRET` | (prompt) | Skip the secret prompt |
 | `RUNNER_URL` | `https://raw.githubusercontent.com/ken555/grok-tailscale/main/grok-tailscale.sh` | Where `autostart.sh` loads the runner from |
 | `EXIT_NODE` | `irvine-office-synology` | Primary exit node |
