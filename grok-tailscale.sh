@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# version: 1
 # grok-tailscale runner — loaded and run by ~/.tailscale/autostart.sh (see setup.sh).
 # Joins the tailnet as an ephemeral tagged node, routes all traffic through EXIT_NODE,
 # and starts a watchdog that fails over to BACKUP_NODES in order and fails back.
