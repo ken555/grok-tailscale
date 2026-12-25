@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# version: 1
 # setup.sh — one-time setup of Tailscale auto-launch on a Grok Bot hosted computer.
 #
 #   curl -fsSL https://raw.githubusercontent.com/ken555/grok-tailscale/main/setup.sh | bash
@@ -13,6 +14,7 @@
 #   2. writes ~/.tailscale/config and the auto-launch script ~/.tailscale/autostart.sh
 #   3. hooks autostart.sh into ~/.profile and ~/.bashrc so it runs when a shell starts
 #   4. runs autostart.sh once, which downloads and runs grok-tailscale.sh from the repo
+#   5. on success, writes the installed version integer to ~/.tailscale/version
 #
 # Optional environment at setup time:
 #   TAILSCALE_OAUTH_SECRET   skip the prompt (non-interactive; must start with tskey-client-)
@@ -22,6 +24,18 @@
 #   EXIT_NODE, BACKUP_NODES, TAG, PORT, INTERVAL   passed to grok-tailscale.sh on every launch
 
 set -euo pipefail
+
+# Keep in lockstep with the `# version:` line at the top of this file and of grok-tailscale.sh.
+# Piped installs (`curl ... | bash`) cannot re-read this script, so the integer is also stored here.
+VERSION=1
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  _comment_version="$(grep -m1 '^# version:' "${BASH_SOURCE[0]}" | awk '{print $3}')"
+  if [ "$_comment_version" != "$VERSION" ]; then
+    echo "ERROR: # version: $_comment_version does not match VERSION=$VERSION" >&2
+    exit 1
+  fi
+  unset _comment_version
+fi
 
 REPO_RAW="https://raw.githubusercontent.com/ken555/grok-tailscale/main"
 RUNNER_URL="${RUNNER_URL:-$REPO_RAW/grok-tailscale.sh}"
@@ -49,7 +63,7 @@ if [ -e "$TS_HOME/autostart.sh" ] || pgrep -x tailscaled >/dev/null 2>&1 || [ -e
   fi
   sudo pkill -x tailscaled 2>/dev/null || true
   rm -rf /tmp/grok-tailscale /tmp/exitnode-watchdog.pid /tmp/exitnode-watchdog.log
-  rm -f "$TS_HOME/runner.sh" "$TS_HOME/oauth-secret" "$TS_HOME/config" "$TS_HOME/autostart.sh"
+  rm -f "$TS_HOME/runner.sh" "$TS_HOME/oauth-secret" "$TS_HOME/config" "$TS_HOME/autostart.sh" "$TS_HOME/version"
   for f in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.zshrc"; do
     [ -f "$f" ] && sed -i "/$MARK/d" "$f"
   done
@@ -183,5 +197,9 @@ fi
 echo "== Launching (log: $TS_HOME/autostart.log)"
 "$TS_HOME/autostart.sh"
 tail -15 "$TS_HOME/autostart.log"
+
+# 5. record the installed version only after a successful launch --------------
+printf '%s\n' "$VERSION" >"$TS_HOME/version"
+echo "== Installed version $VERSION ($TS_HOME/version)"
 echo "== Setup complete. After a rebuild, autostart.sh runs when a shell starts; to run it by hand:"
 echo "   ~/.tailscale/autostart.sh"
